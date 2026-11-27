@@ -1,0 +1,45 @@
+# 先に Tsuzuri（https://github.com/rk-dev-hub/tsuzuri）を docker compose up で起動しておいてください。
+# Shiori は Tsuzuri の Docker ネットワーク（tsuzuri）に参加して API を呼びます。
+#   docker compose up   … http://localhost:3100
+# SESSION_SECRET は未設定なら初回に自動で作ります。AI を使う場合だけ .env に ANTHROPIC_API_KEY を書いてください。
+name: shiori
+
+services:
+  # サービス名を Tsuzuri と分ける（同じネットワークで名前がぶつからないように）
+  shiori:
+    build: .
+    image: shiori:local
+    restart: unless-stopped
+    environment:
+      STORE_API_URL: ${STORE_API_URL:-http://tsuzuri-app:3500}
+      APP_URL: http://localhost:${APP_PORT:-3100}
+      SESSION_COOKIE_SECURE: "false"
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      SHIORI_AI_MODEL: ${SHIORI_AI_MODEL:-claude-haiku-5-5}
+      SHIORI_AI_DAILY_LIMIT: ${SHIORI_AI_DAILY_LIMIT:-30}
+      SHIORI_FAKE: ${SHIORI_FAKE:-0}
+    ports:
+      - "127.0.0.1:${APP_PORT:-3100}:3100"
+    volumes:
+      - app-secrets:/app/.secrets
+    networks:
+      - tsuzuri
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://localhost:3100/login').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 10
+
+networks:
+  tsuzuri:
+    name: tsuzuri
+    external: true
+
+volumes:
+  app-secrets:
